@@ -1,54 +1,54 @@
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi import FastAPI
-from pydantic import BaseModel
-import numpy as np
+import streamlit as st
 import yfinance as yf
+import numpy as np
+import pandas as pd
 from tensorflow.keras.models import load_model
 import joblib
-#Changes
-from sklearn.preprocessing import MinMaxScaler
-import pandas as pd
-from pandas.tseries.offsets import BDay
-#Changes
 
-app = FastAPI()
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+st.title("Stock Price Prediction App")
 
-model = load_model("model.h5", compile=False)
-scaler = joblib.load("scaler.save")
+stock_symbol = st.text_input("Enter NSE Stock Symbol (Example: RELIANCE.NS)")
+predict_button = st.button("Predict")
 
-class StockRequest(BaseModel):
-    symbol: str
+if predict_button:
 
-@app.get("/")
-def home():
-    return {"message": "Stock Prediction API is running"}
+    if not stock_symbol:
+        st.error("Please enter stock symbol")
+        st.stop()
 
-@app.post("/predict")
-def predict(req: StockRequest):
-    data = yf.download(req.symbol, period="3mo")
+    if not stock_symbol.endswith(".NS"):
+        stock_symbol += ".NS"
 
-    # VERY IMPORTANT: use Close prices
+    # Load model and scaler
+    model = load_model("model.h5", compile=False)
+    scaler = joblib.load("scaler.save")
+
+    # Download stock data
+    data = yf.download(stock_symbol, period="3mo")
+
+    if data.empty:
+        st.error("Invalid stock symbol")
+        st.stop()
+
     close = data[['Close']]
 
-    # scale
+    if len(close) < 60:
+        st.error("Not enough data for prediction")
+        st.stop()
+
+    # Scale data
     scaled = scaler.transform(close)
 
-    # take last 60 days
+    # Last 60 days
     last_60 = scaled[-60:]
     X = last_60.reshape(1, 60, 1)
 
-    # prediction
+    # Predict
     pred = model.predict(X)
     price = scaler.inverse_transform(pred)[0][0]
 
-    return {
-        "predicted_price": float(price),
-        "last_prices": close.tail(60).values.flatten().tolist()
-    }
+    # Show results
+    st.subheader("Last 60 Days Closing Price")
+    st.line_chart(close.tail(60))
+
+    st.success(f"Predicted Next Day Price: ₹ {price:.2f}")
