@@ -26,7 +26,8 @@ if predict_button:
     scaler = joblib.load("scaler.save")
 
     # Download stock data
-    data = yf.download(stock_symbol, period="6mo")
+    data = yf.download(stock_symbol, period="6mo", auto_adjust=True)
+    close = data["Close"].dropna().to_frame()
 
     if data.empty:
         st.error("Invalid stock symbol")
