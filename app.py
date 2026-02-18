@@ -84,65 +84,61 @@ from tensorflow.keras.models import load_model
 import joblib
 
 st.set_page_config(page_title="Multi Stock Prediction", layout="wide")
-
 st.title("📊 Multi Stock Price Prediction App")
 
-# ---------------- STOCK INPUT ----------------
 stocks = ["RELIANCE.NS", "TCS.NS", "INFY.NS", "HDFCBANK.NS"]
 
 selected_stock = st.selectbox("Select Stock", stocks)
-
 predict_button = st.button("Predict Next Day Price")
 
-# ---------------- LOAD MODEL ----------------
+# Load model once
 model = load_model("model.h5", compile=False)
 scaler = joblib.load("scaler.save")
 
-# ---------------- DOWNLOAD DATA ----------------
-data = yf.download(stocks, period="6mo", auto_adjust=True)
-
-if data.empty:
-    st.error("No data found.")
-    st.stop()
-
-# Fix MultiIndex
-if isinstance(data.columns, pd.MultiIndex):
-    data.columns = data.columns.get_level_values(0)
-
-# ---------------- SHOW GRAPH ----------------
+# ---------------- GRAPH SECTION ----------------
 st.subheader("Last 60 Days Closing Price Comparison")
 
-close_data = {}
+close_frames = []
 
-for stock in stocks:
-    stock_data = yf.download(stock, period="6mo", auto_adjust=True)
-    if "Close" in stock_data.columns:
-        close_data[stock] = stock_data["Close"].tail(60).reset_index(drop=True)
+for s in stocks:
+    df = yf.download(s, period="6mo", auto_adjust=True, progress=False)
 
-close_df = pd.DataFrame(close_data)
+    if not df.empty and "Close" in df.columns:
+        close_frames.append(
+            df["Close"].tail(60).reset_index(drop=True).rename(s)
+        )
+
+# If no stock loaded
+if len(close_frames) == 0:
+    st.error("Unable to load stock data.")
+    st.stop()
+
+close_df = pd.concat(close_frames, axis=1)
 st.line_chart(close_df)
 
 # ---------------- PREDICTION ----------------
 if predict_button:
 
-    stock_data = yf.download(selected_stock, period="6mo", auto_adjust=True)
+    data = yf.download(selected_stock, period="6mo", auto_adjust=True, progress=False)
 
-    if isinstance(stock_data.columns, pd.MultiIndex):
-        stock_data.columns = stock_data.columns.get_level_values(0)
+    if data.empty or "Close" not in data.columns:
+        st.error("Stock data not available.")
+        st.stop()
 
-    close = stock_data["Close"].dropna()
+    close = data["Close"].dropna()
 
     if len(close) < 60:
         st.error("Not enough data for prediction.")
         st.stop()
 
-    scaled = scaler.transform(close.values.reshape(-1, 1))
+    scaled = scaler.transform(close.values.reshape(-1,1))
 
     last_60 = scaled[-60:]
-    X_input = last_60.reshape(1, 60, 1)
+    X = last_60.reshape(1,60,1)
 
-    prediction = model.predict(X_input)
-    predicted_price = scaler.inverse_transform(prediction)[0][0]
+    pred = model.predict(X)
+    price = scaler.inverse_transform(pred)[0][0]
 
     st.subheader(f"Predicted Next Day Price for {selected_stock}")
-    st.success(f"₹ {round(predicted_price, 2)}")
+    st.success(f"₹ {round(price,2)}")
+
