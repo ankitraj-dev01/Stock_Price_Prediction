@@ -83,61 +83,67 @@ import numpy as np
 from tensorflow.keras.models import load_model
 import joblib
 
-st.set_page_config(page_title="Multi Stock Prediction", layout="wide")
-st.title("📊 Multi Stock Price Prediction App")
+st.set_page_config(page_title="Multi Stock Predictor", layout="wide")
+st.title("📈 Multi Stock Price Prediction")
 
-stocks = ["RELIANCE.NS", "TCS.NS", "INFY.NS", "HDFCBANK.NS"]
+STOCKS = ["RELIANCE.NS", "TCS.NS", "INFY.NS", "HDFCBANK.NS"]
 
-selected_stock = st.selectbox("Select Stock", stocks)
-predict_button = st.button("Predict Next Day Price")
+selected_stock = st.selectbox("Select Stock", STOCKS)
+predict = st.button("Predict Next Day Price")
 
-# Load model once
+# ---------------- Load Model ----------------
 model = load_model("model.h5", compile=False)
 scaler = joblib.load("scaler.save")
 
-# ---------------- GRAPH SECTION ----------------
-st.subheader("Last 60 Days Closing Price Comparison")
+# ---------------- Fetch Data (ONCE) ----------------
+raw = yf.download(
+    tickers=STOCKS,
+    period="6mo",
+    group_by="ticker",
+    auto_adjust=True,
+    progress=False
+)
 
-close_frames = []
-
-for s in stocks:
-    df = yf.download(s, period="6mo", auto_adjust=True, progress=False)
-
-    if not df.empty and "Close" in df.columns:
-        close_frames.append(
-            df["Close"].tail(60).reset_index(drop=True).rename(s)
-        )
-
-# If no stock loaded
-if len(close_frames) == 0:
-    st.error("Unable to load stock data.")
+if raw.empty:
+    st.error("Yahoo Finance not responding.")
     st.stop()
 
-close_df = pd.concat(close_frames, axis=1)
+# ---------------- Build Clean Closing DataFrame ----------------
+close_df = pd.DataFrame()
+
+for s in STOCKS:
+    try:
+        series = raw[s]["Close"].dropna().tail(60).reset_index(drop=True)
+        close_df[s] = series
+    except:
+        pass
+
+if close_df.empty:
+    st.error("Unable to load stock closing prices.")
+    st.stop()
+
+# ---------------- Show Graph ----------------
+st.subheader("Last 60 Days Closing Price Comparison")
 st.line_chart(close_df)
 
-# ---------------- PREDICTION ----------------
-if predict_button:
+# ---------------- Prediction ----------------
+if predict:
 
-    data = yf.download(selected_stock, period="6mo", auto_adjust=True, progress=False)
-
-    if data.empty or "Close" not in data.columns:
-        st.error("Stock data not available.")
-        st.stop()
-
-    close = data["Close"].dropna()
+    close = close_df[selected_stock].dropna()
 
     if len(close) < 60:
         st.error("Not enough data for prediction.")
         st.stop()
 
     scaled = scaler.transform(close.values.reshape(-1,1))
-
-    last_60 = scaled[-60:]
-    X = last_60.reshape(1,60,1)
+    X = scaled[-60:].reshape(1,60,1)
 
     pred = model.predict(X)
     price = scaler.inverse_transform(pred)[0][0]
+
+    st.subheader(f"Predicted Next Day Price – {selected_stock}")
+    st.success(f"₹ {round(price,2)}")
+
 
     st.subheader(f"Predicted Next Day Price for {selected_stock}")
     st.success(f"₹ {round(price,2)}")
