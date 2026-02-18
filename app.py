@@ -1,6 +1,5 @@
 import yfinance as yf
 import pandas as pd
-import ta
 import streamlit as st
 
 stock_symbol = st.text_input("Enter NSE Stock Symbol (Example: RELIANCE.NS)")
@@ -26,9 +25,20 @@ if 'Close' not in data.columns:
 data = data.dropna()
 
 # RSI Calculation
-try:
-    rsi_indicator = ta.momentum.RSIIndicator(close=data['Close'])
-    data['RSI'] = rsi_indicator.rsi()
-except Exception as e:
-    st.error("❌ Error calculating RSI.")
+data = data.dropna()
+
+if len(data) < 20:
+    st.error("Not enough data to calculate RSI.")
     st.stop()
+
+# Manual RSI Calculation
+delta = data['Close'].diff()
+
+gain = delta.clip(lower=0)
+loss = -1 * delta.clip(upper=0)
+
+avg_gain = gain.rolling(window=14).mean()
+avg_loss = loss.rolling(window=14).mean()
+
+rs = avg_gain / avg_loss
+data['RSI'] = 100 - (100 / (1 + rs))
