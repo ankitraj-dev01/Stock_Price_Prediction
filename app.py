@@ -80,71 +80,59 @@ import streamlit as st
 import yfinance as yf
 import pandas as pd
 import numpy as np
-from tensorflow.keras.models import load_model
-import joblib
+from sklearn.linear_model import LinearRegression
+import matplotlib.pyplot as plt
 
-st.set_page_config(page_title="Multi Stock Predictor", layout="wide")
-st.title("📈 Multi Stock Price Prediction")
+st.set_page_config(page_title="Stock Price Predictor", layout="centered")
 
-STOCKS = ["RELIANCE.NS", "TCS.NS", "INFY.NS", "HDFCBANK.NS"]
+st.title("📈 Stock Price Prediction App")
 
-selected_stock = st.selectbox("Select Stock", STOCKS)
-predict = st.button("Predict Next Day Price")
+# Available stocks
+stocks = {
+    "Apple": "AAPL",
+    "Microsoft": "MSFT",
+    "Tesla": "TSLA",
+    "Amazon": "AMZN"
+}
 
-# ---------------- Load Model ----------------
-model = load_model("model.h5", compile=False)
-scaler = joblib.load("scaler.save")
+# Select stock
+selected_stock_name = st.selectbox("Select a Stock", list(stocks.keys()))
+selected_stock = stocks[selected_stock_name]
 
-# ---------------- Fetch Data (ONCE) ----------------
-raw = yf.download(
-    tickers=STOCKS,
-    period="6mo",
-    group_by="ticker",
-    auto_adjust=True,
-    progress=False
-)
+# Predict Button
+if st.button("Predict Price"):
 
-if raw.empty:
-    st.error("Yahoo Finance not responding.")
-    st.stop()
+    # Download stock data
+    data = yf.download(selected_stock, period="6mo")
 
-# ---------------- Build Clean Closing DataFrame ----------------
-close_df = pd.DataFrame()
+    if data.empty:
+        st.error("No data found for this stock.")
+    else:
+        data = data[['Close']]
+        data = data.dropna()
 
-for s in STOCKS:
-    try:
-        series = raw[s]["Close"].dropna().tail(60).reset_index(drop=True)
-        close_df[s] = series
-    except:
-        pass
+        # Prepare data for Linear Regression
+        data['Day'] = np.arange(len(data))
+        X = data[['Day']]
+        y = data['Close']
 
-if close_df.empty:
-    st.error("Unable to load stock closing prices.")
-    st.stop()
+        model = LinearRegression()
+        model.fit(X, y)
 
-# ---------------- Show Graph ----------------
-st.subheader("Last 60 Days Closing Price Comparison")
-st.line_chart(close_df)
+        # Predict next day
+        next_day = np.array([[len(data)]])
+        predicted_price = model.predict(next_day)[0]
 
-# ---------------- Prediction ----------------
-if predict:
+        # Show predicted price (ONLY ONCE)
+        st.subheader("Predicted Next Closing Price:")
+        st.success(f"${predicted_price:.2f}")
 
-    close = close_df[selected_stock].dropna()
+        # Plot ONLY selected stock
+        st.subheader(f"{selected_stock_name} Closing Price Chart")
 
-    if len(close) < 60:
-        st.error("Not enough data for prediction.")
-        st.stop()
-
-    scaled = scaler.transform(close.values.reshape(-1,1))
-    X = scaled[-60:].reshape(1,60,1)
-
-    pred = model.predict(X)
-    price = scaler.inverse_transform(pred)[0][0]
-
-    st.subheader(f"Predicted Next Day Price – {selected_stock}")
-    st.success(f"₹ {round(price,2)}")
-
-
-    st.subheader(f"Predicted Next Day Price for {selected_stock}")
-    st.success(f"₹ {round(price,2)}")
+        plt.figure()
+        plt.plot(data['Close'])
+        plt.xlabel("Days")
+        plt.ylabel("Closing Price")
+        st.pyplot(plt)
 
