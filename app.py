@@ -3,6 +3,14 @@ import pandas as pd
 import ta
 import streamlit as st
 
+stock_symbol = st.text_input("Enter NSE Stock Symbol (Example: RELIANCE.NS)")
+
+if not stock_symbol:
+    st.stop()
+
+if not stock_symbol.endswith(".NS"):
+    stock_symbol += ".NS"
+
 # Fetch stock data
 data = yf.download(stock_symbol, period="1y", progress=False)
 
