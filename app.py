@@ -2,6 +2,8 @@ import yfinance as yf
 import pandas as pd
 import streamlit as st
 
+st.title("Stock Price & RSI Viewer")
+
 stock_symbol = st.text_input("Enter NSE Stock Symbol (Example: RELIANCE.NS)")
 
 if not stock_symbol:
@@ -24,9 +26,6 @@ if 'Close' not in data.columns:
 
 data = data.dropna()
 
-# RSI Calculation
-data = data.dropna()
-
 if len(data) < 20:
     st.error("Not enough data to calculate RSI.")
     st.stop()
@@ -42,3 +41,13 @@ avg_loss = loss.rolling(window=14).mean()
 
 rs = avg_gain / avg_loss
 data['RSI'] = 100 - (100 / (1 + rs))
+
+# 🔥 DISPLAY SECTION (THIS WAS MISSING)
+
+st.subheader("Closing Price")
+st.line_chart(data['Close'])
+
+st.subheader("RSI Indicator")
+st.line_chart(data['RSI'])
+
+st.write(data.tail())
