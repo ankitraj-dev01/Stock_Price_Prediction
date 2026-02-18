@@ -1,53 +1,60 @@
 import yfinance as yf
 import pandas as pd
 import streamlit as st
+import numpy as np
 
-st.title("Stock Price & RSI Viewer")
+st.title("Stock Price & RSI Predictor")
 
 stock_symbol = st.text_input("Enter NSE Stock Symbol (Example: RELIANCE.NS)")
 
-if not stock_symbol:
-    st.stop()
+predict_button = st.button("Predict")
 
-if not stock_symbol.endswith(".NS"):
-    stock_symbol += ".NS"
+if predict_button:
 
-# Fetch stock data
-data = yf.download(stock_symbol, period="1y", progress=False)
+    if not stock_symbol:
+        st.error("Please enter stock symbol")
+        st.stop()
 
-# Safety checks
-if data is None or data.empty:
-    st.error("❌ Invalid stock symbol or no data found.")
-    st.stop()
+    if not stock_symbol.endswith(".NS"):
+        stock_symbol += ".NS"
 
-if 'Close' not in data.columns:
-    st.error("❌ Close column missing in stock data.")
-    st.stop()
+    # Fetch data
+    data = yf.download(stock_symbol, period="1y", progress=False)
 
-data = data.dropna()
+    if data is None or data.empty:
+        st.error("Invalid stock symbol or no data found.")
+        st.stop()
 
-if len(data) < 20:
-    st.error("Not enough data to calculate RSI.")
-    st.stop()
+    data = data.dropna()
 
-# Manual RSI Calculation
-delta = data['Close'].diff()
+    if len(data) < 20:
+        st.error("Not enough data.")
+        st.stop()
 
-gain = delta.clip(lower=0)
-loss = -1 * delta.clip(upper=0)
+    # RSI Calculation
+    delta = data['Close'].diff()
+    gain = delta.clip(lower=0)
+    loss = -1 * delta.clip(upper=0)
 
-avg_gain = gain.rolling(window=14).mean()
-avg_loss = loss.rolling(window=14).mean()
+    avg_gain = gain.rolling(window=14).mean()
+    avg_loss = loss.rolling(window=14).mean()
 
-rs = avg_gain / avg_loss
-data['RSI'] = 100 - (100 / (1 + rs))
+    rs = avg_gain / avg_loss
+    data['RSI'] = 100 - (100 / (1 + rs))
 
-# 🔥 DISPLAY SECTION (THIS WAS MISSING)
+    # Simple Prediction (Next Day = Last Price + Average Change)
+    data['Change'] = data['Close'].diff()
+    avg_change = data['Change'].mean()
 
-st.subheader("Closing Price")
-st.line_chart(data['Close'])
+    last_price = data['Close'].iloc[-1]
+    predicted_price = last_price + avg_change
 
-st.subheader("RSI Indicator")
-st.line_chart(data['RSI'])
+    # Display
+    st.subheader("Closing Price")
+    st.line_chart(data['Close'])
 
-st.write(data.tail())
+    st.subheader("RSI Indicator")
+    st.line_chart(data['RSI'])
+
+    st.subheader("Prediction")
+    st.success(f"Predicted Next Price: ₹ {predicted_price:.2f}")
